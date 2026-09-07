@@ -19,11 +19,29 @@ on:
           - remove-port-443-redirect
           - retry-cluster-issuer
           - fix-coredns-hairpin
+          - add-ssh-key
+      public_key:
+        description: 'Public key to append to authorized_keys (only used by add-ssh-key)'
+        required: false
+        type: string
 
 jobs:
   bootstrap:
     runs-on: ubuntu-latest
     steps:
+      - name: Add SSH key
+        if: github.event.inputs.action == 'add-ssh-key'
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.K8S_NODE_PUBLIC_IP }}
+          username: opc
+          key: ${{ secrets.OCI_SSH_PRIVATE_KEY }}
+          envs: PUBLIC_KEY
+          script: |
+            grep -qF "$PUBLIC_KEY" ~/.ssh/authorized_keys || echo "$PUBLIC_KEY" >> ~/.ssh/authorized_keys
+        env:
+          PUBLIC_KEY: ${{ github.event.inputs.public_key }}
+
       - name: Status check
         if: github.event.inputs.action == 'status'
         uses: appleboy/ssh-action@v1
