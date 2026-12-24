@@ -24,34 +24,9 @@ Common HTTP status codes:
 
 ## Endpoints
 
-### POST /auth/register
+### User creation
 
-| | |
-|---|---|
-| **Auth** | Public |
-| **Rate limit** | 5 requests / min |
-
-Register a new user with email/password. The user is created with the default organization (`00000000-0000-0000-0000-000000000001`) and the `student` role.
-
-**Request body** (`RegisterRequest`)
-
-| Field | Type | Constraints |
-|-------|------|-------------|
-| email | string (EmailStr) | RFC format, max 255 chars |
-| password | string | min 8, max 255 chars |
-| name | string | min 2, max 255 chars |
-
-**Response** `201 Created` — `AuthResponse`
-
-| Field | Type | Description |
-|-------|------|-------------|
-| access_token | string | Short-lived JWT (15 min) |
-| token_type | string | `bearer` |
-| user | UserResponse | Full user object |
-
-**Cookies set:** `access_token` (httpOnly), `refresh_token` (httpOnly)
-
-**Error codes:** 409 (email exists), 422 (validation failure), 429 (rate limited)
+There is no public registration endpoint. Users are created by an authenticated admin through `POST /users`, and the first admin with `scripts/create_admin.py`.
 
 ---
 
@@ -71,7 +46,7 @@ Login with email and password.
 | email | string (EmailStr) |
 | password | string |
 
-**Response** `200 OK` — `AuthResponse` (same schema as register)
+**Response** `200 OK` — `AuthResponse`
 
 **Cookies set:** `access_token` (httpOnly), `refresh_token` (httpOnly)
 
@@ -291,6 +266,5 @@ Remove the `instructor` role from a user. All existing refresh tokens for that u
 
 | Endpoint | Limit | Scope |
 |----------|-------|-------|
-| `POST /auth/register` | 5/min | Per IP |
 | `POST /auth/login` | 5/min | Per IP |
 | All other endpoints | 100/min | Per IP (default) |

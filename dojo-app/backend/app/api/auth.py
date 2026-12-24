@@ -3,8 +3,8 @@ from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.schemas import Token, UserCreate, UserResponse
-from app.services import AuthService, UserService
+from app.schemas import Token
+from app.services import AuthService
 
 router = APIRouter(prefix="/api/v1/auth", tags=["authentication"])
 
@@ -24,9 +24,3 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
 
     access_token = AuthService.create_access_token(user)
     return {"access_token": access_token, "token_type": "bearer"}
-
-
-@router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
-def register(user_data: UserCreate, db: Session = Depends(get_db)):
-    """Register a new user (admin only in production)."""
-    return UserService.create_user(db, user_data)

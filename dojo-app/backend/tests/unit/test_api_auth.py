@@ -127,39 +127,77 @@ class TestLoginEndpoint:
         assert response.status_code == 401
 
 
-class TestRegisterEndpoint:
-    """Tests for POST /api/v1/auth/register."""
+def _user_payload(**overrides):
+    """Build a valid user-creation payload."""
+    payload = {
+        "email": "newuser@dojo.com",
+        "full_name": "New User",
+        "role": "instructor",
+        "is_active": True,
+        "password": "test123",
+    }
+    payload.update(overrides)
+    return payload
 
-    def test_register_success(self, client, db_session):
-        """Register a new user returns 201 with user data."""
+
+def _login_headers(client, user):
+    """Log in through the real endpoint and return the Authorization header."""
+    response = client.post("/api/v1/auth/login", data={"username": user.email, "password": "test123"})
+    assert response.status_code == 200
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+class TestPublicRegistrationRemoved:
+    """Regression: users must never be creatable without an admin session."""
+
+    @pytest.mark.parametrize("role", ["admin", "instructor"])
+    def test_register_route_does_not_exist(self, client, db_session, role):
+        """The former public POST /auth/register returns 404 and creates nobody."""
+        response = client.post("/api/v1/auth/register", json=_user_payload(role=role))
+        assert response.status_code == 404
+        assert db_session.query(User).count() == 0
+
+    def test_register_route_absent_from_openapi(self, client):
+        """The route is not advertised in the API schema either."""
+        assert "/api/v1/auth/register" not in client.get("/openapi.json").json()["paths"]
+
+
+class TestCreateUserRequiresAdmin:
+    """POST /api/v1/users is the only way to create users, using real authentication."""
+
+    @pytest.mark.parametrize("role", ["admin", "instructor"])
+    def test_anonymous_is_rejected(self, client, db_session, role):
+        """Without a token returns 401 and creates nobody."""
+        response = client.post("/api/v1/users", json=_user_payload(role=role))
+        assert response.status_code == 401
+        assert db_session.query(User).count() == 0
+
+    def test_instructor_is_rejected(self, client, db_session):
+        """An instructor cannot create users, not even to escalate to admin."""
+        instructor = _make_admin_user(db_session, email="sensei@dojo.com", role="instructor")
         response = client.post(
-            "/api/v1/auth/register",
-            json={
-                "email": "newuser@dojo.com",
-                "full_name": "New User",
-                "role": "instructor",
-                "is_active": True,
-                "password": "test123",
-            },
+            "/api/v1/users", json=_user_payload(role="admin"), headers=_login_headers(client, instructor)
         )
+        assert response.status_code == 403
+        assert db_session.query(User).count() == 1
+
+    def test_admin_creates_user(self, client, db_session):
+        """An admin creates a user, and the password is never returned."""
+        admin = _make_admin_user(db_session)
+        response = client.post("/api/v1/users", json=_user_payload(), headers=_login_headers(client, admin))
         assert response.status_code == 201
         data = response.json()
         assert data["email"] == "newuser@dojo.com"
         assert data["full_name"] == "New User"
+        assert data["role"] == "instructor"
         assert "id" in data
         assert "password" not in data
+        assert "password_hash" not in data
 
-    def test_register_duplicate_email(self, client, db_session):
-        """Register with duplicate email returns 409."""
-        _make_admin_user(db_session, email="taken@dojo.com")
+    def test_duplicate_email_returns_409(self, client, db_session):
+        """An admin cannot create a user with an email already in use."""
+        admin = _make_admin_user(db_session, email="taken@dojo.com")
         response = client.post(
-            "/api/v1/auth/register",
-            json={
-                "email": "taken@dojo.com",
-                "full_name": "Duplicate User",
-                "role": "instructor",
-                "is_active": True,
-                "password": "test123",
-            },
+            "/api/v1/users", json=_user_payload(email="taken@dojo.com"), headers=_login_headers(client, admin)
         )
         assert response.status_code == 409
