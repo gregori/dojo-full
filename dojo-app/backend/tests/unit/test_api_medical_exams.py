@@ -99,10 +99,11 @@ def test_public_submission_persists_exam_for_valid_credentials(api_context, monk
     """A valid public submission creates an active medical exam record."""
     monkeypatch.setattr("app.services.medical_exam_service.upload_document", lambda *a, **k: None)
     client, student, instructor = api_context
+    recent_date = (datetime.now(UTC) - timedelta(days=30)).date().isoformat()
 
     client.post(
         "/api/v1/medical-exams/public/submit",
-        data={"registration_number": student.registration_number, "pin": "1234", "exam_date": "2026-01-01"},
+        data={"registration_number": student.registration_number, "pin": "1234", "exam_date": recent_date},
         files=_pdf_file(),
     )
 
